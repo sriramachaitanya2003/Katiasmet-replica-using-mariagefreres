@@ -408,3 +408,241 @@ export function createSoftGlowTexture(): THREE.CanvasTexture {
   t.needsUpdate = true;
   return t;
 }
+
+export type ButterflySpecies = 'monarch' | 'morpho' | 'rose' | 'emerald' | 'gilded';
+
+interface SpeciesPalette {
+  inner: string;
+  mid: string;
+  outer: string;
+  border: string;
+  vein: string;
+  spot: string;
+  eye?: string;
+}
+
+const BUTTERFLY_PALETTES: Record<ButterflySpecies, SpeciesPalette> = {
+  monarch: {
+    inner: '#ffcf5c',
+    mid: '#f07c1f',
+    outer: '#b83c0c',
+    border: '#1c110a',
+    vein: '#1d120a',
+    spot: '#fff5df',
+    eye: '#ffe0a0',
+  },
+  morpho: {
+    inner: '#8de2ff',
+    mid: '#2b8cff',
+    outer: '#143ea8',
+    border: '#0c1020',
+    vein: '#122658',
+    spot: '#e8f4ff',
+    eye: '#a4f0ff',
+  },
+  rose: {
+    inner: '#ffe4ea',
+    mid: '#e06c88',
+    outer: '#8c223f',
+    border: '#260b14',
+    vein: '#38101c',
+    spot: '#fff3f0',
+    eye: '#f7d294',
+  },
+  emerald: {
+    inner: '#e4f7b8',
+    mid: '#5fb86e',
+    outer: '#1f6b47',
+    border: '#0e241b',
+    vein: '#173a29',
+    spot: '#f2ffe0',
+    eye: '#f5dc82',
+  },
+  gilded: {
+    inner: '#fff9e6',
+    mid: '#ebd082',
+    outer: '#a8762c',
+    border: '#2b1b0a',
+    vein: '#3d270e',
+    spot: '#fffdf2',
+    eye: '#ffd46e',
+  },
+};
+
+/** Hand-painted realistic single butterfly wing texture (hinge along x = 0 left edge) */
+export function createButterflyWingTexture(species: ButterflySpecies): THREE.CanvasTexture {
+  const w = 256;
+  const h = 320;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, w, h);
+
+  const pal = BUTTERFLY_PALETTES[species];
+
+  // Draw unified realistic forewing + scalloped hindwing silhouette attached at left edge (x = 6)
+  const drawForewingPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(8, 148);
+    ctx.bezierCurveTo(28, 74, 130, 12, 224, 34);
+    ctx.bezierCurveTo(250, 42, 248, 92, 212, 130);
+    ctx.bezierCurveTo(170, 166, 98, 168, 8, 152);
+    ctx.closePath();
+  };
+
+  const drawHindwingPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(8, 154);
+    ctx.bezierCurveTo(96, 150, 174, 174, 184, 218);
+    // Scalloped natural lower edge
+    ctx.quadraticCurveTo(186, 246, 160, 260);
+    ctx.quadraticCurveTo(148, 286, 120, 288);
+    ctx.quadraticCurveTo(92, 306, 62, 288);
+    ctx.quadraticCurveTo(28, 274, 16, 224);
+    ctx.bezierCurveTo(10, 198, 6, 174, 8, 154);
+    ctx.closePath();
+  };
+
+  const paintWing = (drawPath: () => void, cx: number, cy: number, rOuter: number) => {
+    ctx.save();
+    drawPath();
+    ctx.fillStyle = pal.border;
+    ctx.fill();
+    ctx.clip();
+
+    // Iridescent inner gradient fill inset from dark velvety wing border
+    const g = ctx.createRadialGradient(cx, cy, rOuter * 0.08, cx + 18, cy - 6, rOuter);
+    g.addColorStop(0.0, pal.inner);
+    g.addColorStop(0.42, pal.mid);
+    g.addColorStop(0.76, pal.outer);
+    g.addColorStop(0.92, pal.border);
+    g.addColorStop(1.0, pal.border);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle pearlescent wing-scale shimmer overlay
+    const sGrad = ctx.createLinearGradient(0, cy - rOuter * 0.6, w, cy + rOuter * 0.4);
+    sGrad.addColorStop(0, 'rgba(255,255,255,0.22)');
+    sGrad.addColorStop(0.5, 'rgba(255,255,255,0.0)');
+    sGrad.addColorStop(1, 'rgba(255,255,255,0.12)');
+    ctx.fillStyle = sGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Organic radial dark chitin wing veins
+    ctx.strokeStyle = pal.vein;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      const spread = (i / 7) * 1.15 - 0.56;
+      const len = rOuter * 1.12;
+      const ex = cx + Math.cos(spread - 0.1) * len;
+      const ey = cy + Math.sin(spread - 0.1) * len;
+      ctx.lineWidth = i === 0 || i === 7 ? 3.2 : 1.7 + (i % 2) * 0.7;
+      ctx.beginPath();
+      ctx.moveTo(10, cy);
+      ctx.quadraticCurveTo(cx + len * 0.38, cy + Math.sin(spread) * len * 0.32, ex, ey);
+      ctx.stroke();
+
+      // Secondary delicate cross-vein branch
+      if (i > 0 && i < 6) {
+        ctx.lineWidth = 1.05;
+        ctx.beginPath();
+        ctx.moveTo(cx + len * 0.46, cy + Math.sin(spread) * len * 0.4);
+        ctx.lineTo(ex - 16, ey + 14);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  };
+
+  paintWing(drawHindwingPath, 34, 210, 146);
+  paintWing(drawForewingPath, 32, 128, 198);
+
+  // Delicate ivory border pearls along forewing & hindwing margins (Monarch/Morpho realism!)
+  ctx.fillStyle = pal.spot;
+  const foreDots: [number, number, number][] = [
+    [214, 44, 3.6], [228, 58, 3.2], [230, 74, 3.0], [222, 92, 3.2],
+    [206, 110, 3.0], [188, 126, 2.8], [166, 138, 2.4],
+    [194, 48, 2.6], [208, 66, 2.4], [202, 86, 2.2],
+  ];
+  foreDots.forEach(([x, y, r]) => {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  const hindDots: [number, number, number][] = [
+    [168, 206, 2.9], [172, 224, 3.1], [158, 244, 3.0],
+    [138, 266, 3.0], [112, 276, 2.8], [84, 276, 2.6], [58, 268, 2.4],
+  ];
+  hindDots.forEach(([x, y, r]) => {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Subtle decorative eyespot near upper forewing & lower hindwing tip
+  if (pal.eye) {
+    const drawEye = (x: number, y: number, r: number) => {
+      ctx.fillStyle = pal.border;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = pal.eye!;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(x - r * 0.2, y - r * 0.2, r * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    drawEye(184, 82, 8.5);
+    drawEye(122, 232, 7.2);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Soft translucent shaded botanical petal texture (replaces flat solid polygons) */
+export function createRealisticPetalTexture(): THREE.CanvasTexture {
+  const s = 128;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, s, s);
+
+  const g = ctx.createRadialGradient(s * 0.5, s * 0.72, 6, s * 0.5, s * 0.48, s * 0.54);
+  g.addColorStop(0.0, 'rgba(255,255,255,0.98)');
+  g.addColorStop(0.55, 'rgba(255,246,244,0.92)');
+  g.addColorStop(0.88, 'rgba(255,232,230,0.68)');
+  g.addColorStop(1.0, 'rgba(255,220,220,0.0)');
+
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(s * 0.5, s * 0.94);
+  ctx.bezierCurveTo(s * 0.08, s * 0.74, s * 0.06, s * 0.16, s * 0.5, s * 0.08);
+  ctx.bezierCurveTo(s * 0.94, s * 0.16, s * 0.92, s * 0.74, s * 0.5, s * 0.94);
+  ctx.closePath();
+  ctx.fill();
+
+  // Ultra-subtle petal ribs for delicate depth
+  ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+  ctx.lineWidth = 1.4;
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(s * 0.5, s * 0.9);
+    ctx.quadraticCurveTo(s * 0.5 + i * 16, s * 0.52, s * 0.5 + i * 18, s * 0.16);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
